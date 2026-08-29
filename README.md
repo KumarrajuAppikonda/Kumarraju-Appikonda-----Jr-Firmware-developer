@@ -1,4 +1,4 @@
-# Kumarraju-Appikonda--Jr-Firmware-developer
+# KumarrajuAppikonda
 About Me  
 -  Programming with C & CPP 
 -  Working on Firmware Development , Embedded Systems,  and IoT  
