@@ -1,5 +1,5 @@
-# KumarrajuAppikonda
-About Me  
+# Kumarraju Appikonda---Jr Firmware developer
+About Me 
 -  Programming with C & CPP 
 -  Working on Firmware Development , Embedded Systems,  and IoT  
 -  Experience with ESP32, ESP8266 and Raspberry Pi 
