@@ -1,0 +1,2 @@
+# Kumarraju-Appikonda-----Jr-Firmware-developer
+About Me  -  Working on Embedded Systems, IoT and Firmware Development -  Experience with ESP32, ESP8266 and Raspberry Pi -  Programming with C &amp; CPP -Working with UART, SPI, I²C, I²S, CAN, Wi-Fi, NFC and ESP-NOW- Experience in  Microcontrollers, PCB Design , Hardware Testing, Debugging - Familiar with Oscilloscope, Spectrum Analyzer and Multimeter
