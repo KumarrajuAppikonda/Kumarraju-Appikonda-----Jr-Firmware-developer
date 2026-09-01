@@ -1,0 +1,742 @@
+#include <Arduino.h>
+
+// =========================================================
+// BLE LIBRARIES
+// =========================================================
+#include <BLEDevice.h>
+#include <BLEServer.h>
+#include <BLEUtils.h>
+#include <BLE2902.h>
+
+// =========================================================
+// BLE SERVICE AND CHARACTERISTIC UUIDs
+// =========================================================
+
+// Nordic UART Service UUID
+#define SERVICE_UUID           "6E400001-B5A3-F393-E0A9-E50E24DCCA9E"
+
+// RX = Phone → ESP32
+// The phone writes data to this characteristic.
+#define CHARACTERISTIC_UUID_RX "6E400002-B5A3-F393-E0A9-E50E24DCCA9E"
+
+// TX = ESP32 → Phone
+// ESP32 sends notifications to the phone using this characteristic.
+#define CHARACTERISTIC_UUID_TX "6E400003-B5A3-F393-E0A9-E50E24DCCA9E"
+
+// =========================================================
+// GLOBAL BLE VARIABLES
+// =========================================================
+
+// Pointer to the BLE server.
+BLEServer *pServer = NULL;
+
+// Pointer to the TX characteristic.
+// Used to send messages from ESP32 to the phone.
+BLECharacteristic *pTxCharacteristic = NULL;
+
+// True when a BLE device is connected.
+bool deviceConnected = false;
+
+// Stores the previous connection state.
+// Used to detect when a device disconnects.
+bool oldDeviceConnected = false;
+
+// =========================================================
+// FUNCTION PROTOTYPES
+// =========================================================
+
+// Main function that receives and processes the packet.
+void processPacket(String rawData);
+
+// Extracts and displays all fields from an accepted packet.
+void decodePacket(uint8_t* packet);
+
+// Converts a HEX string into a 24-byte packet.
+bool hexStringToPacket(String hexStr, uint8_t* packet);
+
+// Converts bytes into a HEX string.
+// withSpaces = true  → "01 02 03 04"
+// withSpaces = false → "01020304"
+String bytesToHex(uint8_t* bytes, int len, bool withSpaces);
+
+// Checks whether the Device ID is registered.
+bool isDeviceRegistered(String deviceIDStr);
+
+// Converts Meter Type byte into a readable name.
+String getMeterTypeName(uint8_t type);
+
+// Sends a message to both Serial Monitor and BLE phone.
+void sendBLEMessage(String msg);
+
+// =========================================================
+// BLE SERVER CALLBACKS
+// Handles BLE connection and disconnection events
+// =========================================================
+
+class MyServerCallbacks: public BLEServerCallbacks {
+
+```
+// Called when a phone/device connects to ESP32.
+void onConnect(BLEServer* pServer) {
+  deviceConnected = true;
+
+  Serial.println("BLE Device Connected.");
+};
+
+// Called when the connected phone/device disconnects.
+void onDisconnect(BLEServer* pServer) {
+  deviceConnected = false;
+
+  Serial.println("BLE Device Disconnected.");
+}
+```
+
+};
+
+// =========================================================
+// BLE RX CALLBACK
+// Receives data sent from the phone to ESP32
+// =========================================================
+
+class MyCallbacks: public BLECharacteristicCallbacks {
+
+```
+// This function runs whenever the phone writes data
+// to the RX characteristic.
+void onWrite(BLECharacteristic *pCharacteristic) {
+
+  // Read the received BLE data.
+  String rxValue = pCharacteristic->getValue().c_str();
+
+  // Check that some data was actually received.
+  if (rxValue.length() > 0) {
+
+    // Send the received data for packet processing.
+    processPacket(rxValue);
+  }
+}
+```
+
+};
+
+// =========================================================
+// SETUP
+// Runs once when ESP32 starts
+// =========================================================
+
+void setup() {
+
+// Start Serial Monitor communication.
+Serial.begin(115200);
+
+// Small startup delay.
+delay(1000);
+
+Serial.println("\n--- ESP32 BLE Gateway Started (Task 2) ---");
+
+// -------------------------------------------------------
+// INITIALIZE BLE
+// -------------------------------------------------------
+
+// Set the BLE device name.
+// This is the name visible on your phone.
+BLEDevice::init("ESP32_2WAY");
+
+// Create BLE server.
+pServer = BLEDevice::createServer();
+
+// Attach connection/disconnection callbacks.
+pServer->setCallbacks(new MyServerCallbacks());
+
+// Create BLE service.
+BLEService *pService = pServer->createService(SERVICE_UUID);
+
+// -------------------------------------------------------
+// CREATE TX CHARACTERISTIC
+// ESP32 → Phone
+// -------------------------------------------------------
+
+pTxCharacteristic = pService->createCharacteristic(
+
+```
+                    CHARACTERISTIC_UUID_TX,
+
+                    // ESP32 can send notifications to phone.
+                    BLECharacteristic::PROPERTY_NOTIFY
+                  );
+```
+
+// Add BLE notification descriptor.
+pTxCharacteristic->addDescriptor(new BLE2902());
+
+// -------------------------------------------------------
+// CREATE RX CHARACTERISTIC
+// Phone → ESP32
+// -------------------------------------------------------
+
+BLECharacteristic *pRxCharacteristic =
+pService->createCharacteristic(
+
+```
+                     CHARACTERISTIC_UUID_RX,
+
+                     // Phone can write normally.
+                     BLECharacteristic::PROPERTY_WRITE |
+
+                     // Phone can write without response.
+                     BLECharacteristic::PROPERTY_WRITE_NR
+                   );
+```
+
+// Attach callback.
+// Whenever phone sends data, MyCallbacks::onWrite() runs.
+pRxCharacteristic->setCallbacks(new MyCallbacks());
+
+// Start BLE service.
+pService->start();
+
+// -------------------------------------------------------
+// START BLE ADVERTISING
+// -------------------------------------------------------
+
+BLEAdvertising *pAdvertising = BLEDevice::getAdvertising();
+
+// Add service UUID to advertising packet.
+pAdvertising->addServiceUUID(SERVICE_UUID);
+
+// Start advertising so phone can discover ESP32.
+pServer->getAdvertising()->start();
+
+Serial.println("BLE Advertising started. Waiting for connections...");
+}
+
+// =========================================================
+// LOOP
+// Runs continuously
+// =========================================================
+
+void loop() {
+
+// -------------------------------------------------------
+// BLE RECONNECT LOGIC
+// -------------------------------------------------------
+
+// If a device was connected before but is now disconnected:
+if (!deviceConnected && oldDeviceConnected) {
+
+```
+  // Small delay before restarting advertising.
+  delay(500);
+
+
+  // Start advertising again.
+  // This allows another phone/device to reconnect.
+  pServer->startAdvertising();
+
+
+  Serial.println("BLE Advertising restarted...");
+
+
+  // Update previous connection status.
+  oldDeviceConnected = deviceConnected;
+```
+
+}
+
+// Detect a new connection.
+if (deviceConnected && !oldDeviceConnected) {
+
+```
+  // Update previous connection status.
+  oldDeviceConnected = deviceConnected;
+```
+
+}
+
+// Small delay to avoid running the loop unnecessarily fast.
+delay(20);
+}
+
+// =========================================================
+// SEND MESSAGE THROUGH BLE AND SERIAL MONITOR
+// =========================================================
+
+void sendBLEMessage(String msg) {
+
+// Always print the message in Serial Monitor.
+Serial.println(msg);
+
+// Check if a BLE device is connected
+// and TX characteristic exists.
+if (deviceConnected && pTxCharacteristic != NULL) {
+
+```
+int index = 0;
+
+
+// BLE messages may need to be sent in smaller pieces.
+while(index < msg.length()) {
+
+  // Find the next newline.
+  int nextNewline = msg.indexOf('\n', index);
+
+
+  String chunk = "";
+
+
+  // If there is no more newline:
+  if(nextNewline == -1) {
+
+    // Send everything remaining.
+    chunk = msg.substring(index);
+
+    index = msg.length();
+
+  } else {
+
+    // Send one line/chunk.
+    chunk = msg.substring(index, nextNewline + 1);
+
+    index = nextNewline + 1;
+  }
+
+
+  // Put the chunk into the TX characteristic.
+  pTxCharacteristic->setValue(chunk.c_str());
+
+
+  // Send notification to phone.
+  pTxCharacteristic->notify();
+
+
+  // Small delay between notifications.
+  delay(20);
+}
+```
+
+}
+}
+
+// =========================================================
+// CONVERT BYTE ARRAY TO HEX STRING
+// =========================================================
+
+String bytesToHex(uint8_t* bytes, int len, bool withSpaces) {
+
+String hexStr = "";
+
+// Process each byte.
+for (int i = 0; i < len; i++) {
+
+```
+// If the value is less than 0x10,
+// add a leading zero.
+//
+// Example:
+// 0x01 instead of 0x1
+if (bytes[i] < 0x10) {
+  hexStr += "0";
+}
+
+
+// Convert byte to HEX.
+hexStr += String(bytes[i], HEX);
+
+
+// Add a space if requested.
+if (withSpaces && i < len - 1) {
+  hexStr += " ";
+}
+```
+
+}
+
+// Convert HEX letters to uppercase.
+hexStr.toUpperCase();
+
+return hexStr;
+}
+
+// =========================================================
+// CONVERT HEX STRING INTO 24-BYTE PACKET
+// =========================================================
+
+bool hexStringToPacket(String hexStr, uint8_t* packet) {
+
+// The packet contains exactly 24 bytes.
+for (int i = 0; i < 24; i++) {
+
+```
+// Take two HEX characters for each byte.
+//
+// Example:
+//
+// "680102"
+//
+// i = 0 → "68"
+// i = 1 → "01"
+// i = 2 → "02"
+String byteStr = hexStr.substring(i * 2, i * 2 + 2);
+
+
+// Convert HEX text into a byte.
+packet[i] = (uint8_t) strtol(byteStr.c_str(), NULL, 16);
+```
+
+}
+
+return true;
+}
+
+// =========================================================
+// CHECK IF DEVICE ID IS REGISTERED
+// =========================================================
+
+bool isDeviceRegistered(String deviceIDStr) {
+
+// -------------------------------------------------------
+// TEMPORARY HARDCODED DEVICE ID LIST
+// -------------------------------------------------------
+//
+// Currently this code DOES NOT read from SPIFFS CSV.
+//
+// These are manually registered Device IDs.
+//
+String validIDs[] = {
+
+```
+"01020304",
+
+"05060708",
+
+"090A0B0C"
+```
+
+};
+
+// Calculate number of registered IDs.
+int numIDs = sizeof(validIDs) / sizeof(validIDs[0]);
+
+// Convert incoming Device ID to uppercase.
+deviceIDStr.toUpperCase();
+
+// Check every registered Device ID.
+for (int i = 0; i < numIDs; i++) {
+
+```
+// If Device ID matches:
+if (validIDs[i] == deviceIDStr) {
+
+  // Device is registered.
+  return true;
+}
+```
+
+}
+
+// No matching Device ID found.
+return false;
+}
+
+// =========================================================
+// GET METER TYPE NAME
+// =========================================================
+
+String getMeterTypeName(uint8_t type) {
+
+// Convert Meter Type byte into readable text.
+switch (type) {
+
+```
+case 0x01:
+  return "Water Meter";
+
+case 0x02:
+  return "Gas Meter";
+
+case 0x03:
+  return "Energy Meter";
+
+default:
+  return "Unknown";
+```
+
+}
+}
+
+// =========================================================
+// MAIN PACKET PROCESSING FUNCTION
+// =========================================================
+
+void processPacket(String rawData) {
+
+// -------------------------------------------------------
+// STEP 1: REMOVE UNWANTED CHARACTERS
+// -------------------------------------------------------
+
+// Remove spaces.
+rawData.replace(" ", "");
+
+// Remove commas.
+rawData.replace(",", "");
+
+// Remove carriage return.
+rawData.replace("\r", "");
+
+// Remove newline.
+rawData.replace("\n", "");
+
+// Remove tab.
+rawData.replace("\t", "");
+
+// -------------------------------------------------------
+// STEP 2: CHECK PACKET LENGTH
+// -------------------------------------------------------
+//
+// 24 bytes
+//
+// Each byte = 2 HEX characters
+//
+// 24 × 2 = 48 HEX characters
+//
+
+if (rawData.length() != 48) {
+
+```
+sendBLEMessage(
+  "ERROR: Invalid packet length. Expected exactly 24 bytes or 48 HEX characters.\n"
+);
+
+return;
+```
+
+}
+
+// -------------------------------------------------------
+// STEP 3: CONVERT HEX STRING INTO 24-BYTE ARRAY
+// -------------------------------------------------------
+
+uint8_t packet[24];
+
+hexStringToPacket(rawData, packet);
+
+// -------------------------------------------------------
+// STEP 4: VALIDATE HEADER
+// -------------------------------------------------------
+//
+// Byte 0 must always be 0x68.
+//
+
+if (packet[0] != 0x68) {
+
+```
+sendBLEMessage(
+  "ERROR: Invalid START byte. Expected 0x68.\n"
+);
+
+return;
+```
+
+}
+
+// -------------------------------------------------------
+// STEP 5: VALIDATE TAIL
+// -------------------------------------------------------
+//
+// Byte 23 must always be 0x16.
+//
+
+if (packet[23] != 0x16) {
+
+```
+sendBLEMessage(
+  "ERROR: Invalid END byte. Expected 0x16.\n"
+);
+
+return;
+```
+
+}
+
+// -------------------------------------------------------
+// STEP 6: EXTRACT DEVICE ID
+// -------------------------------------------------------
+//
+// Device ID is located at:
+//
+// Bytes 1, 2, 3, 4
+//
+// Example:
+//
+// 01 02 03 04
+//
+// Convert to:
+//
+// 01020304
+//
+
+String deviceIDHexStr =
+bytesToHex(packet + 1, 4, false);
+
+// -------------------------------------------------------
+// STEP 7: CHECK IF DEVICE ID IS REGISTERED
+// -------------------------------------------------------
+
+if (isDeviceRegistered(deviceIDHexStr)) {
+
+```
+// -----------------------------------------------------
+// DEVICE ID FOUND
+// -----------------------------------------------------
+//
+// Accept packet and decode fields.
+//
+
+decodePacket(packet);
+```
+
+} else {
+
+```
+// -----------------------------------------------------
+// DEVICE ID NOT FOUND
+// -----------------------------------------------------
+
+sendBLEMessage(
+  "ERROR: DEVICE ID NOT REGISTERED - PACKET REJECTED\n"
+);
+```
+
+}
+}
+
+// =========================================================
+// DECODE ACCEPTED PACKET
+// =========================================================
+
+void decodePacket(uint8_t* packet) {
+
+// Start output message.
+String output =
+"========== PACKET ACCEPTED ==========\n";
+
+// -------------------------------------------------------
+// HEADER
+// -------------------------------------------------------
+
+output +=
+"Header: 0x" +
+String(packet[0], HEX) +
+"\n";
+
+// -------------------------------------------------------
+// DEVICE ID
+// -------------------------------------------------------
+//
+// Bytes 1–4
+//
+
+output +=
+"Device ID: " +
+bytesToHex(packet + 1, 4, true) +
+"\n";
+
+output +=
+"Device ID Status: REGISTERED\n";
+
+// -------------------------------------------------------
+// METER TYPE
+// -------------------------------------------------------
+//
+// Byte 5
+//
+
+uint8_t meterType = packet[5];
+
+// Convert type to HEX.
+String typeHex =
+bytesToHex(&meterType, 1, false);
+
+output +=
+"Meter Type: 0x" +
+typeHex +
+"\n";
+
+// Convert Meter Type into readable name.
+output +=
+"Meter Type Name: " +
+getMeterTypeName(meterType) +
+"\n";
+
+// -------------------------------------------------------
+// METER SPECIFICATION
+// -------------------------------------------------------
+//
+// Byte 6
+//
+// Currently displayed only as HEX.
+//
+
+uint8_t meterSpec = packet[6];
+
+String specHex =
+bytesToHex(&meterSpec, 1, false);
+
+output +=
+"Meter Specification: 0x" +
+specHex +
+"\n";
+
+// -------------------------------------------------------
+// TIMESTAMP
+// -------------------------------------------------------
+//
+// Bytes 7–10
+//
+// Currently displayed as raw HEX.
+//
+
+output +=
+"Timestamp: " +
+bytesToHex(packet + 7, 4, true) +
+"\n";
+
+// -------------------------------------------------------
+// METER DATA
+// -------------------------------------------------------
+//
+// Bytes 11–22
+//
+// Exactly 12 bytes.
+//
+// Currently displayed as raw HEX.
+//
+
+output +=
+"Meter Data: " +
+bytesToHex(packet + 11, 12, true) +
+"\n";
+
+// -------------------------------------------------------
+// TAIL
+// -------------------------------------------------------
+//
+// Byte 23
+//
+
+output +=
+"Tail: 0x" +
+String(packet[23], HEX) +
+"\n";
+
+// End of output.
+output +=
+"=====================================\n";
+
+// Send result to:
+//
+// 1. Serial Monitor
+// 2. BLE phone application
+//
+sendBLEMessage(output);
+}
