@@ -169,7 +169,7 @@ Board of Secondary Education, Andhra Pradesh
 
 ---
 
-> 💡 *"Building practical solutions by combining Electronics, Embedded Systems, and Software."*
+
 
 ---
 
@@ -188,3 +188,4 @@ Board of Secondary Education, Andhra Pradesh
 - 💻 **Computer on Chip Design** — Mavenir Silicon
 - 🏅 **SWAYAM–IGNOU Certification** in Computer Applications in Business
 
+> 💡 *"Building practical solutions by combining Electronics, Embedded Systems, and Software."*
