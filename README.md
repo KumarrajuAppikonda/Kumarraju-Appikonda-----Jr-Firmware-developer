@@ -71,11 +71,13 @@ I enjoy building practical projects, working with hardware and software, debuggi
 
 ---
 
-### 💧 Smart Water Bottle Project
+### 💧 Smart Water Bottle | IoT & Embedded Systems Project
 
-- Developed a smart electronics-based project focused on practical monitoring and user interaction.
-- Integrated hardware components and sensors for system operation.
-- Applied embedded system concepts for real-world functionality.
+• Developed an IoT-based Smart Water Bottle using XIAO ESP32-C3 for intelligent hydration monitoring.
+• Integrated a Load Cell and HX711 ADC to detect bottle weight changes and calculate water intake.
+• Implemented RGB LED and buzzer-based hydration reminders with rechargeable Li-Po battery power management.
+• Designed Bluetooth Low Energy (BLE) connectivity for communication with a smartphone application.
+• Worked on embedded programming, sensor integration, power management, and smart hydration tracking features.
 
 ---
 
