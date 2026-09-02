@@ -27,11 +27,11 @@ I enjoy building practical projects, working with hardware and software, debuggi
 
 ### 💻 Programming & Development
 
-`C` `C++` `Python` `MATLAB` `Embedded C`
+`C` `C++` `Embedded C`
 
 ### 🔌 Embedded & Communication
 
-`ARM` `8051` `UART` `SPI` `I2C` `CAN` `TCP/IP` `IoT`
+ `UART` `SPI` `I2C` `CAN` `TCP/IP` `IoT` `LORAWAN` `NB-IOT` `ST-LINK` `J-TAG` 
 
 ### ⚙️ Hardware & Electronics
 
@@ -39,7 +39,7 @@ I enjoy building practical projects, working with hardware and software, debuggi
 
 ### 🧰 Tools & Software
 
-`Keil IDE` `Git` `GitHub` `Proteus` `LTspice` `MATLAB` `NI LabVIEW` `STM32CubeIDE` `Linux`
+`Keil IDE` `Git` `GitHub` `Proteus` `LTspice` `MATLAB` `NI LabVIEW` `STM32CubeIDE` `Linux` `KI-CAD`
 
 ---
 
